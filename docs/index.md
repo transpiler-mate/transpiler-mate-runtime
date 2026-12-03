@@ -18,6 +18,11 @@ CWL sources, and supplies a built-in `bundle` plugin.
     [batch plugin](reference/batch-plugin.md). Define executions in `tmom.yaml`,
     or select another file with `--file`.
 
+!!! important "Python version support"
+
+    Starting with version 1.4.0, Python 3.10 support has been removed because it has
+    reached end of life (EOL). Python 3.15 is now supported.
+
 This package is the runtime layer. Plugin contracts and shared data models live
 in the separately distributed `transpiler-mate-api` package, so plugin packages
 can depend on the API without depending on the Click-based runtime.
