@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-03
+
+### Fixed
+
+- Prefer metadata from the selected CWL process, fall back to document metadata,
+  and return an empty `SoftwareApplication` when neither contains metadata ([#7](https://github.com/transpiler-mate/transpiler-mate-runtime/issues/7)).
+
+### Changed
+
+- **Breaking:** Starting with version 1.1.0, Python 3.10 support has been removed because it has reached end of life (EOL). Python 3.15 is now supported.
+
 ## [1.3.1] - 2026-10-12
 
 ### Added
@@ -78,7 +89,8 @@ Refs: https://man.archlinux.org/man/containers-auth.json.5
 
 - Initial release.
 
-[Unreleased]: https://github.com/sim13pods/transpiler-mate-runtime/compare/v1.3.1...HEAD
+[Unreleased]: https://github.com/sim13pods/transpiler-mate-runtime/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/sim13pods/transpiler-mate-runtime/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/sim13pods/transpiler-mate-runtime/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/sim13pods/transpiler-mate-runtime/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/sim13pods/transpiler-mate-runtime/compare/v1.1.1...v1.2.0

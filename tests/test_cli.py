@@ -92,8 +92,9 @@ def _runtime_context_dependencies(monkeypatch: pytest.MonkeyPatch) -> None:
 
     def extract_metadata(
         document: Process | list[Process],
+        process_id: str | None = None,
     ) -> SoftwareApplication:
-        del document
+        del document, process_id
         return metadata
 
     monkeypatch.setattr(context_resolver, "Session", FakeSession)
@@ -394,7 +395,9 @@ def test_plugin_builds_context_and_passes_it_to_plugin(
 
     def extract_metadata(
         document: Process | list[Process],
+        process_id: str | None = None,
     ) -> SoftwareApplication:
+        assert process_id == "asd"
         del document
         return metadata
 

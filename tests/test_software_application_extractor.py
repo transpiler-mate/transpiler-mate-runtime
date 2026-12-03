@@ -17,6 +17,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast
 
 import pytest
+from cwl_loader import load_cwl_from_yaml
+from cwl_utils.parser.cwl_v1_2 import Workflow
+from pydantic import ValidationError
 from transpiler_mate.api import SoftwareApplication
 
 from transpiler_mate.runtime import software_application_extractor as extractor
@@ -25,22 +28,6 @@ if TYPE_CHECKING:
     from typing import Any
 
     from cwl_utils.parser import Process
-
-
-def test_missing_preserved_metadata_is_reported(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    def no_preserved_metadata(process: object) -> None:
-        del process
-
-    monkeypatch.setattr(
-        extractor,
-        "_preserved_document_metadata",
-        no_preserved_metadata,
-    )
-
-    with pytest.raises(extractor.MissingSoftwareApplicationMetadataError):
-        extractor.software_application_from_process(cast("Process", object()))
 
 
 def test_preserved_metadata_is_compacted_and_validated(
@@ -102,3 +89,122 @@ def test_preserved_metadata_is_compacted_and_validated(
     assert observed["by_alias"] is True
     assert metadata["nested"]["items"] == []
     assert observed["input"] is not metadata
+
+
+def _application_metadata(name: str) -> dict[str, object]:
+    return {
+        "s:name": name,
+        "s:description": f"Description of {name}",
+        "s:dateCreated": "2026-01-01",
+        "s:license": "https://opensource.org/licenses/MIT",
+        "s:softwareVersion": "1.0.0",
+        "s:softwareHelp": {"s:name": "Help"},
+        "s:publisher": {"s:name": "Publisher"},
+        "s:author": [],
+    }
+
+
+@pytest.mark.parametrize("process_id", [None, "", "selected", "unknown"])
+@pytest.mark.parametrize("document_has_metadata", [False, True])
+@pytest.mark.parametrize("workflow_has_metadata", [False, True])
+def test_metadata_source_precedence(
+    process_id: str | None,
+    document_has_metadata: bool,
+    workflow_has_metadata: bool,
+) -> None:
+    workflow: dict[str, object] = {
+        "class": "Workflow",
+        "id": "selected",
+        "inputs": [],
+        "outputs": [],
+        "steps": [],
+        "other:note": "An unrelated extension is not application metadata",
+    }
+    if workflow_has_metadata:
+        workflow.update(_application_metadata("Workflow"))
+    document: dict[str, object] = {
+        "cwlVersion": "v1.2",
+        "$namespaces": {"s": "https://schema.org/", "other": "https://example.org/"},
+        "$graph": [
+            {
+                "class": "Workflow",
+                "id": "unselected",
+                "inputs": [],
+                "outputs": [],
+                "steps": [],
+                **_application_metadata("Unselected"),
+            },
+            workflow,
+        ],
+    }
+    if document_has_metadata:
+        document.update(_application_metadata("Document"))
+    processes = load_cwl_from_yaml(document)
+
+    result = extractor.software_application_from_process(processes, process_id)
+
+    if process_id == "selected" and workflow_has_metadata:
+        assert result.name == "Workflow"
+        assert result.description == "Description of Workflow"
+    elif document_has_metadata:
+        assert result.name == "Document"
+        assert result.description == "Description of Document"
+    else:
+        assert result.model_fields_set == set()
+        assert result.model_dump() == SoftwareApplication.model_construct().model_dump()
+
+
+@pytest.mark.parametrize("process_id", [None, "selected"])
+@pytest.mark.parametrize("has_metadata", [False, True])
+def test_single_process_metadata(process_id: str | None, has_metadata: bool) -> None:
+    document: dict[str, object] = {
+        "cwlVersion": "v1.2",
+        "class": "Workflow",
+        "id": "selected",
+        "inputs": [],
+        "outputs": [],
+        "steps": [],
+    }
+    if has_metadata:
+        document["$namespaces"] = {"s": "https://schema.org/"}
+        document.update(_application_metadata("Single workflow"))
+    process = load_cwl_from_yaml(document)
+
+    result = extractor.software_application_from_process(process, process_id)
+
+    if has_metadata:
+        assert result.name == "Single workflow"
+    else:
+        assert result.model_fields_set == set()
+
+
+def test_missing_preserved_metadata_returns_empty_instance() -> None:
+    process = Workflow(inputs=[], outputs=[], steps=[])
+
+    result = extractor.software_application_from_process(process)
+
+    assert isinstance(result, SoftwareApplication)
+    assert result.model_fields_set == set()
+
+
+def test_invalid_selected_metadata_is_not_silently_replaced() -> None:
+    process = load_cwl_from_yaml(
+        {
+            "cwlVersion": "v1.2",
+            "$namespaces": {"s": "https://schema.org/"},
+            **_application_metadata("Document"),
+            "$graph": [
+                {
+                    "class": "Workflow",
+                    "id": "selected",
+                    "inputs": [],
+                    "outputs": [],
+                    "steps": [],
+                    "s:name": "Incomplete metadata",
+                },
+            ],
+        }
+    )
+
+    with pytest.raises(ValidationError):
+        extractor.software_application_from_process(process, "selected")
