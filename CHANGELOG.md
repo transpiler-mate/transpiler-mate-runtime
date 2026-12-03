@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Prefer metadata from the selected CWL process, fall back to document metadata,
+  and return an empty `SoftwareApplication` when neither contains metadata ([#7](https://github.com/transpiler-mate/transpiler-mate-runtime/issues/7)).
+
 ## [1.3.1] - 2026-10-12
 
 ### Added

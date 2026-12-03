@@ -91,7 +91,9 @@ class DefaultTranspilerContextResolver(TranspilerContextResolver):
                 path=location_source, session=self._session
             )
 
-            metadata: SoftwareApplication = software_application_from_process(cwl_document)
+            metadata: SoftwareApplication = software_application_from_process(
+                cwl_document, process_id=process_id
+            )
 
             return TranspilerContext(
                 source=source,

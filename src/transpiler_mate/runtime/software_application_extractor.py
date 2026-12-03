@@ -12,20 +12,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Convert preserved CWL document metadata into ``SoftwareApplication``.
+"""Extract workflow or document metadata as a ``SoftwareApplication``.
 
-The CWL document is expected to have been loaded through ``cwl-loader``, which
-preserves document-level metadata on the resulting ``cwl_utils.parser.Process``
-instance(s). This module deliberately operates on that preserved metadata
-rather than serializing the parsed CWL document again.
-
-The conversion follows the JSON-LD strategy historically used by
-``transpiler-mate``:
-
-1. obtain preserved document metadata from ``cwl-loader``;
-2. use ``$namespaces`` as the JSON-LD expansion context;
-3. compact against an empty output context, yielding canonical IRIs;
-4. validate the result as ``transpiler_mate.api.SoftwareApplication``.
+CWL processes must be loaded through ``cwl-loader`` to preserve document
+metadata. JSON-LD expansion uses the document namespaces and produces canonical
+IRIs for validation against the existing API model.
 """
 
 from __future__ import annotations
@@ -38,8 +29,6 @@ from pyld import jsonld
 from transpiler_mate.api import SoftwareApplication
 
 if TYPE_CHECKING:
-    from typing import Any
-
     from cwl_utils.parser import Process
 
 _NAMESPACES_KEY = "$namespaces"
@@ -55,61 +44,48 @@ class MissingSoftwareApplicationMetadataError(SoftwareApplicationMetadataError):
 
 def software_application_from_process(
     process: Process | list[Process],
+    process_id: str | None = None,
 ) -> SoftwareApplication:
-    """Build a ``SoftwareApplication`` from preserved CWL document metadata.
+    """Extract selected process metadata, falling back to document metadata.
 
     Args:
-        process:
-            A process, or graph of processes, previously loaded by
-            ``cwl-loader``.
+        process: A process or graph previously loaded by ``cwl-loader``.
+        process_id: Identifier of the process whose metadata takes precedence.
+            An absent or unmatched identifier uses document metadata.
 
     Returns:
-        The validated ``SoftwareApplication`` represented by the document
-        metadata.
+        Validated metadata from the first source containing schema.org fields.
+        Sources are not merged. If neither source contains metadata, returns an
+        empty instance with model defaults and no explicitly set fields.
 
     Raises:
-        MissingSoftwareApplicationMetadataError:
-            If no document metadata can be recovered from the supplied
-            process(es).
-
-        pyld.jsonld.JsonLdError:
-            If the preserved metadata cannot be processed as JSON-LD.
-
-        pydantic.ValidationError:
-            If the compacted JSON-LD does not satisfy the
-            ``SoftwareApplication`` model.
+        pyld.jsonld.JsonLdError: If metadata cannot be processed as JSON-LD.
+        pydantic.ValidationError: If present metadata violates the API model.
 
     Notes:
-        ``cwl_loader._preserved_document_metadata`` intentionally returns the
-        first preserved document-level metadata mapping available on the
-        supplied process or process list. This function preserves that
-        behavior.
-
-        The metadata is deep-copied before being passed to PyLD so conversion
-        cannot mutate metadata retained by the parsed CWL process.
+        Metadata is deep-copied to protect the parsed CWL document from mutation.
+        The empty fallback uses ``model_construct`` because the API model has
+        required fields; it represents absent metadata, not a validated record.
     """
+    document_metadata = _preserved_document_metadata(process) or {}
+    namespaces = document_metadata.get(_NAMESPACES_KEY)
+    candidates = [document_metadata]
+    if process_id:
+        processes = process if isinstance(process, list) else [process]
+        selected = next((item for item in processes if item.id == process_id), None)
+        if selected is not None:
+            candidates.insert(0, selected.extension_fields)
 
-    preserved_metadata = _preserved_document_metadata(process)
-
-    if not preserved_metadata:
-        raise MissingSoftwareApplicationMetadataError(
-            "No preserved CWL document metadata is available. "
-            "Load the document with cwl-loader before converting its metadata."
+    for candidate in candidates:
+        compacted = jsonld.compact(
+            input_=deepcopy(dict(candidate)),
+            ctx={},
+            options={"expandContext": namespaces} if namespaces is not None else {},
         )
+        if any(key.startswith("https://schema.org/") for key in compacted):
+            return SoftwareApplication.model_validate(compacted, by_alias=True)
 
-    metadata: dict[str, Any] = deepcopy(dict(preserved_metadata))
-    namespaces = metadata.get(_NAMESPACES_KEY)
-
-    compacted = jsonld.compact(
-        input_=metadata,
-        ctx={},
-        options={"expandContext": namespaces} if namespaces is not None else {},
-    )
-
-    return SoftwareApplication.model_validate(
-        compacted,
-        by_alias=True,
-    )
+    return SoftwareApplication.model_construct()
 
 
 __all__ = [
